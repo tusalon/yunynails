@@ -1,4 +1,4 @@
-package com.tusalon.exoticnailsbyyuli;
+package com.tusalon.yunynails;
 
 import com.getcapacitor.BridgeActivity;
 

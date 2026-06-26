@@ -27,6 +27,7 @@ function EditarNegocio() {
         horario_atencion: '',
         // 🆕 NUEVOS CAMPOS DE ANTICIPO
         requiere_anticipo: false,
+        anticipos_por_servicio: false,
         tipo_anticipo: 'fijo',
         valor_anticipo: '',
         mensaje_pago: 'Para confirmar tu turno, realizá el pago del anticipo de ${monto_anticipo} a la siguiente cuenta:\n\nCBU: {cbu}\nAlias: {alias}\nTitular: {titular}\n\nTenés {tiempo_vencimiento} horas para realizar el pago. Si no se confirma el pago en ese tiempo, el turno se liberará automáticamente.',
@@ -34,7 +35,9 @@ function EditarNegocio() {
         alias: '',
         titular: '',
         banco: '',
-        tiempo_vencimiento: 2
+        tiempo_vencimiento: 2,
+        whatsapp_moneda: 'CUP',
+        whatsapp_mostrar_costos: true
     });
     const paisesTelefono = window.PHONE_COUNTRIES || [
         { id: 'CU', nombre: 'Cuba', bandera: '🇨🇺', codigo: '53', ejemplo: '53066647', localLength: 8 },
@@ -88,6 +91,7 @@ function EditarNegocio() {
                     horario_atencion: configData.horario_atencion || '',
                     // 🆕 CARGAR CAMPOS DE ANTICIPO
                     requiere_anticipo: configData.requiere_anticipo || false,
+                    anticipos_por_servicio: configData.anticipos_por_servicio === true,
                     tipo_anticipo: configData.tipo_anticipo || 'fijo',
                     valor_anticipo: configData.valor_anticipo || '',
                     mensaje_pago: configData.mensaje_pago || 'Para confirmar tu turno, realizá el pago del anticipo de ${monto_anticipo} a la siguiente cuenta:\n\nCBU: {cbu}\nAlias: {alias}\nTitular: {titular}\n\nTenés {tiempo_vencimiento} horas para realizar el pago. Si no se confirma el pago en ese tiempo, el turno se liberará automáticamente.',
@@ -95,7 +99,9 @@ function EditarNegocio() {
                     alias: configData.alias || '',
                     titular: configData.titular || '',
                     banco: configData.banco || '',
-                    tiempo_vencimiento: configData.tiempo_vencimiento || 2
+                    tiempo_vencimiento: configData.tiempo_vencimiento || 2,
+                    whatsapp_moneda: ['CUP', 'USD'].includes(String(configData.whatsapp_moneda || '').toUpperCase()) ? String(configData.whatsapp_moneda).toUpperCase() : 'CUP',
+                    whatsapp_mostrar_costos: configData.whatsapp_mostrar_costos !== false
                 });
             }
         } catch (error) {
@@ -204,6 +210,7 @@ function EditarNegocio() {
                 imagen_fondo_tipo: config.imagen_fondo_tipo || 'unas',
                 // 🆕 INCLUIR CAMPOS DE ANTICIPO
                 requiere_anticipo: config.requiere_anticipo,
+                anticipos_por_servicio: config.anticipos_por_servicio === true,
                 tipo_anticipo: config.tipo_anticipo,
                 valor_anticipo: config.valor_anticipo ? parseFloat(config.valor_anticipo) : null,
                 mensaje_pago: config.mensaje_pago || null,
@@ -212,6 +219,8 @@ function EditarNegocio() {
                 titular: config.titular || null,
                 banco: config.banco || null,
                 tiempo_vencimiento: config.tiempo_vencimiento ? parseInt(config.tiempo_vencimiento) : 2,
+                whatsapp_moneda: ['CUP', 'USD'].includes(String(config.whatsapp_moneda || '').toUpperCase()) ? String(config.whatsapp_moneda).toUpperCase() : 'CUP',
+                whatsapp_mostrar_costos: config.whatsapp_mostrar_costos !== false,
                 updated_at: new Date().toISOString()
             };
 
@@ -238,9 +247,14 @@ function EditarNegocio() {
             if (!response.ok) {
                 const errorText = await response.text();
                 console.error('❌ Error response:', errorText);
-                if (errorText.includes('codigo_pais')) {
+                if (errorText.includes('codigo_pais') || errorText.includes('whatsapp_moneda') || errorText.includes('whatsapp_mostrar_costos') || errorText.includes('anticipos_por_servicio')) {
                     const datosCompatibles = { ...datosActualizar };
-                    delete datosCompatibles.codigo_pais;
+                    if (errorText.includes('codigo_pais')) delete datosCompatibles.codigo_pais;
+                    if (errorText.includes('anticipos_por_servicio')) delete datosCompatibles.anticipos_por_servicio;
+                    if (errorText.includes('whatsapp_moneda') || errorText.includes('whatsapp_mostrar_costos')) {
+                        delete datosCompatibles.whatsapp_moneda;
+                        delete datosCompatibles.whatsapp_mostrar_costos;
+                    }
                     response = await fetch(url, {
                         method: 'PATCH',
                         headers: {
@@ -576,10 +590,26 @@ function EditarNegocio() {
 
                                 {config.requiere_anticipo && (
                                     <>
+                                        <div className="flex items-center justify-between bg-amber-50 p-4 rounded-lg border border-amber-100">
+                                            <div>
+                                                <label className="font-medium text-amber-800">Usar anticipo diferente por servicio</label>
+                                                <p className="text-xs text-amber-700 mt-1">Si activas esto, cada servicio define su propio anticipo desde Servicios.</p>
+                                            </div>
+                                            <label className="relative inline-flex items-center cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={config.anticipos_por_servicio === true}
+                                                    onChange={(e) => setConfig({...config, anticipos_por_servicio: e.target.checked})}
+                                                    className="sr-only peer"
+                                                />
+                                                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-amber-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+                                            </label>
+                                        </div>
+
                                         {/* Tipo de anticipo */}
-                                        <div>
+                                        <div className={config.anticipos_por_servicio ? 'opacity-60' : ''}>
                                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                                Tipo de anticipo
+                                                Tipo de anticipo global
                                             </label>
                                             <div className="grid grid-cols-2 gap-3">
                                                 <button
@@ -612,9 +642,9 @@ function EditarNegocio() {
                                         </div>
 
                                         {/* Valor del anticipo */}
-                                        <div>
+                                        <div className={config.anticipos_por_servicio ? 'opacity-60' : ''}>
                                             <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                {config.tipo_anticipo === 'fijo' ? 'Monto del anticipo ($)' : 'Porcentaje del servicio (%)'}
+                                                {config.tipo_anticipo === 'fijo' ? 'Monto global del anticipo ($)' : 'Porcentaje global del servicio (%)'}
                                             </label>
                                             <input
                                                 type="number"
@@ -773,6 +803,41 @@ function EditarNegocio() {
                                     <p className="text-xs text-gray-400 mt-1">
                                         Variables: {'{cliente}'}, {'{nombre_negocio}'}, {'{servicio}'}, {'{fecha}'}, {'{hora}'}, {'{profesional}'}.
                                     </p>
+                                </div>
+                                <div className="rounded-xl border border-amber-100 bg-amber-50 p-4">
+                                    <div className="flex items-start justify-between gap-4 mb-4">
+                                        <div>
+                                            <h3 className="font-semibold text-gray-900">Costos en WhatsApp</h3>
+                                            <p className="text-xs text-gray-600 mt-1">
+                                                Define si los mensajes de reserva muestran importes y en que moneda se escriben.
+                                            </p>
+                                        </div>
+                                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                            <input
+                                                type="checkbox"
+                                                checked={config.whatsapp_mostrar_costos !== false}
+                                                onChange={(e) => setConfig({...config, whatsapp_mostrar_costos: e.target.checked})}
+                                                className="sr-only peer"
+                                            />
+                                            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-amber-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+                                        </label>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                                            Moneda para mensajes
+                                        </label>
+                                        <select
+                                            value={config.whatsapp_moneda || 'CUP'}
+                                            onChange={(e) => setConfig({...config, whatsapp_moneda: e.target.value})}
+                                            className="w-full border border-amber-200 rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                                        >
+                                            <option value="CUP">CUP - Pesos cubanos</option>
+                                            <option value="USD">USD - Dolares</option>
+                                        </select>
+                                        <p className="text-xs text-gray-500 mt-2">
+                                            Si desactivas los costos, se ocultan los totales de los mensajes generados por WhatsApp.
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
